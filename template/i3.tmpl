@@ -260,12 +260,9 @@ exec --no-startup-id {{.}}
 
 # -- hotkey config -- #
 
-bindsym XF86HomePage exec /usr/bin/nemo
-bindsym XF86Search exec /usr/bin/pavucontrol
-bindsym XF86Mail exec /usr/bin/blueberry
-bindsym $mod+XF86Launch7 exec /usr/bin/bash -c '/usr/bin/curl https://wh.node-red.int.analbeard.com/webhook/pikatea/office/lights/toggle -m 1 -u "webhook:rqXyEdjtPx95KCvRz2Af6AgQhdSaU9"'
-bindsym $mod+XF86Launch6 exec /usr/bin/bash -c '/home/shw/.config/pikatea/google-meet-ctl.sh mute'
-bindsym $mod+XF86Launch5 exec /usr/bin/bash -c '/home/shw/.config/pikatea/google-meet-ctl.sh hand'
+{{range $key, $value := .Keybindings}}
+bindsym {{$key}} {{$value}}
+{{end}}
 
 # -- specific application config -- #
 

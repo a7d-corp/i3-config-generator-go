@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 const (
@@ -14,11 +15,12 @@ const (
 
 // Args represents the parsed command-line arguments
 type Args struct {
-	ConfigPath  string
-	OutputPath  string
-	LayoutName  string
-	ShowVersion bool
-	ShowHelp    bool
+	ConfigPath   string
+	OutputPath   string
+	TemplatePath string
+	LayoutName   string
+	ShowVersion  bool
+	ShowHelp     bool
 }
 
 // CLI handles command-line interface operations
@@ -45,9 +47,15 @@ func NewCLI() *CLI {
 	flagSet.StringVar(&args.OutputPath, "o", defaultOutput,
 		"Output file path for generated i3 configuration (shorthand)")
 
+	// Template file location flag
+	flagSet.StringVar(&args.TemplatePath, "template", "",
+		"Path to an i3 config template (default: the built-in template)")
+	flagSet.StringVar(&args.TemplatePath, "t", "",
+		"Path to an i3 config template (shorthand)")
+
 	// Layout selection flag
 	flagSet.StringVar(&args.LayoutName, "layout", DefaultLayoutName,
-		"Screen layout to use (two_mon, one_mon, no_mon)")
+		"Layout name from the layouts section of the config file")
 	flagSet.StringVar(&args.LayoutName, "l", DefaultLayoutName,
 		"Screen layout to use (shorthand)")
 
@@ -89,25 +97,22 @@ func (cli *CLI) Parse(osArgs []string) (*Args, error) {
 		os.Exit(0)
 	}
 
-	// Validate layout name
-	if !isValidLayout(cli.args.LayoutName) {
-		return nil, fmt.Errorf("invalid layout name: %s (valid options: two_mon, one_mon, no_mon)", cli.args.LayoutName)
-	}
-
 	// Expand paths
-	if cli.args.ConfigPath != "" {
-		expanded, err := expandPath(cli.args.ConfigPath)
+	paths := []struct {
+		name string
+		path *string
+	}{
+		{"config", &cli.args.ConfigPath},
+		{"output", &cli.args.OutputPath},
+		{"template", &cli.args.TemplatePath},
+	}
+	for _, p := range paths {
+		expanded, err := expandPath(*p.path)
 		if err != nil {
-			return nil, fmt.Errorf("invalid config path: %w", err)
+			return nil, fmt.Errorf("invalid %s path: %w", p.name, err)
 		}
-		cli.args.ConfigPath = expanded
+		*p.path = expanded
 	}
-
-	expanded, err := expandPath(cli.args.OutputPath)
-	if err != nil {
-		return nil, fmt.Errorf("invalid output path: %w", err)
-	}
-	cli.args.OutputPath = expanded
 
 	return cli.args, nil
 }
@@ -125,9 +130,8 @@ func (cli *CLI) printUsage() {
 	fmt.Printf("  %s [OPTIONS]\n\n", os.Args[0])
 
 	fmt.Println("DESCRIPTION:")
-	fmt.Println("  Generates i3 window manager configuration files based on detected monitors")
-	fmt.Println("  and user-defined layouts. Supports multiple screen configurations and")
-	fmt.Println("  automatically maps workspaces to the appropriate displays.")
+	fmt.Println("  Generates an i3 config file from the detected monitors and a layout")
+	fmt.Println("  in the config file. Workspaces map to the primary, left and right monitors.")
 	fmt.Println()
 
 	fmt.Println("OPTIONS:")
@@ -144,14 +148,8 @@ func (cli *CLI) printUsage() {
 	fmt.Printf("  # Use custom config and output locations\n")
 	fmt.Printf("  %s --config ~/my-config.yaml --output ~/my-i3-config\n\n", os.Args[0])
 
-	fmt.Printf("  # Generate config for no external monitors\n")
-	fmt.Printf("  %s -l no_mon -o ~/.i3/laptop-config\n\n", os.Args[0])
-
-	fmt.Println("LAYOUTS:")
-	fmt.Println("  two_mon  - Two external monitors + laptop screen (default)")
-	fmt.Println("  one_mon  - One external monitor + laptop screen")
-	fmt.Println("  no_mon   - Laptop screen only")
-	fmt.Println()
+	fmt.Printf("  # Use a custom template\n")
+	fmt.Printf("  %s -t ~/my-i3.tmpl\n\n", os.Args[0])
 
 	fmt.Println("CONFIGURATION:")
 	fmt.Println("  Default config location: $HOME/.config/i3-config-generator/config.yaml")
@@ -173,8 +171,8 @@ func expandPath(path string) (string, error) {
 		return path, nil
 	}
 
-	// Expand ~ to home directory
-	if path[:1] == "~" {
+	// Expand ~ and ~/ to the home directory
+	if path == "~" || strings.HasPrefix(path, "~/") {
 		homeDir, err := os.UserHomeDir()
 		if err != nil {
 			return "", err
@@ -192,14 +190,4 @@ func expandPath(path string) (string, error) {
 	}
 
 	return absPath, nil
-}
-
-// isValidLayout checks if the layout name is valid
-func isValidLayout(layout string) bool {
-	validLayouts := map[string]bool{
-		"two_mon": true,
-		"one_mon": true,
-		"no_mon":  true,
-	}
-	return validLayouts[layout]
 }

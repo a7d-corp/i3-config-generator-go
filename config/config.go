@@ -87,21 +87,3 @@ func (l *Loader) findConfigFile() (string, error) {
 	return "", fmt.Errorf("no configuration file found in %s (tried: %s, %s)",
 		l.configDir, ConfigFileYAML, ConfigFileYML)
 }
-
-// GetConfigDir returns the configuration directory being used
-func (l *Loader) GetConfigDir() string {
-	return l.configDir
-}
-
-// EnsureConfigDir creates the configuration directory if it doesn't exist
-func (l *Loader) EnsureConfigDir() error {
-	if err := os.MkdirAll(l.configDir, 0755); err != nil {
-		return fmt.Errorf("failed to create config directory %s: %w", l.configDir, err)
-	}
-	return nil
-}
-
-// GetConfigPath returns the full path to the preferred config file location
-func (l *Loader) GetConfigPath() string {
-	return filepath.Join(l.configDir, ConfigFileYAML)
-}

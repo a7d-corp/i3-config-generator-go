@@ -2,180 +2,146 @@ package template
 
 import (
 	"embed"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"text/template"
 
 	"github.com/a7d-corp/i3-config-generator-go/config"
 	"github.com/a7d-corp/i3-config-generator-go/monitor"
 )
 
-//go:embed i3.tmpl
-var embeddedTemplates embed.FS
+const embeddedTemplateName = "i3.tmpl"
 
-// TemplateData represents the data structure passed to the template
+//go:embed i3.tmpl
+var embeddedTemplate embed.FS
+
+// TemplateData is the data that the template receives.
 type TemplateData struct {
 	I3                  config.I3Config
 	Colors              config.ColorConfig
 	Layout              ResolvedLayoutConfig
+	Keybindings         map[string]string
 	ApplicationBindings map[string]string
 	StartupPrograms     []string
 	WindowOverrides     []string
 	DetectedMonitors    *monitor.DetectedMonitors
 }
 
-// ResolvedLayoutConfig is a layout config with monitor references resolved
+// ResolvedLayoutConfig is a layout with the monitor roles changed to output names.
 type ResolvedLayoutConfig struct {
 	GapsInner          int
 	GapsOuter          int
-	MoveWorkspace      map[string]string // Resolved to actual monitor names
-	WorkspaceToDisplay map[string]string // Resolved to actual monitor names
+	MoveWorkspace      map[string]string
+	WorkspaceToDisplay map[string]string
 }
 
-// Renderer handles template rendering operations
+// Renderer renders the i3 config template.
 type Renderer struct {
-	templateDir string
+	templatePath string
 }
 
-// NewRenderer creates a new template renderer
-func NewRenderer(templateDir string) *Renderer {
-	if templateDir == "" {
-		// Default to template directory relative to current working directory
-		templateDir = "template"
-	}
-
-	return &Renderer{
-		templateDir: templateDir,
-	}
+// NewRenderer creates a Renderer. An empty templatePath selects the embedded template.
+func NewRenderer(templatePath string) *Renderer {
+	return &Renderer{templatePath: templatePath}
 }
 
-// Render generates the i3 configuration by rendering the template with the given data
-func (r *Renderer) Render(cfg *config.Config, layoutName string, detectedMonitors *monitor.DetectedMonitors) (string, error) {
-	// Get the specified layout
+// Render returns the i3 config for the layout and the detected monitors.
+func (r *Renderer) Render(cfg *config.Config, layoutName string, monitors *monitor.DetectedMonitors) (string, error) {
+	if monitors == nil {
+		return "", errors.New("no detected monitors")
+	}
+
 	layout, err := cfg.GetLayout(layoutName)
 	if err != nil {
-		return "", fmt.Errorf("failed to get layout: %w", err)
+		return "", err
 	}
 
-	// Resolve monitor references in the layout
-	resolvedLayout, err := r.resolveLayoutReferences(layout, detectedMonitors)
+	resolved, err := resolveLayoutReferences(layout, monitors)
 	if err != nil {
-		return "", fmt.Errorf("failed to resolve layout references: %w", err)
+		return "", fmt.Errorf("failed to resolve layout %q: %w", layoutName, err)
 	}
 
-	// Prepare template data
-	templateData := &TemplateData{
+	tmpl, err := r.loadTemplate()
+	if err != nil {
+		return "", err
+	}
+
+	data := &TemplateData{
 		I3:                  cfg.I3,
 		Colors:              cfg.Colors,
-		Layout:              *resolvedLayout,
+		Layout:              *resolved,
+		Keybindings:         cfg.Keybindings,
 		ApplicationBindings: cfg.ApplicationBindings,
 		StartupPrograms:     cfg.StartupPrograms,
 		WindowOverrides:     cfg.WindowOverrides,
-		DetectedMonitors:    detectedMonitors,
+		DetectedMonitors:    monitors,
 	}
 
-	// Load and render template
-	return r.renderTemplate("i3.tmpl", templateData)
+	var out strings.Builder
+	if err := tmpl.Execute(&out, data); err != nil {
+		return "", fmt.Errorf("failed to execute template: %w", err)
+	}
+	return out.String(), nil
 }
 
-// resolveLayoutReferences converts layout role references to actual monitor names
-func (r *Renderer) resolveLayoutReferences(layout *config.LayoutConfig, detectedMonitors *monitor.DetectedMonitors) (*ResolvedLayoutConfig, error) {
-	resolved := &ResolvedLayoutConfig{
+// loadTemplate parses the template file from templatePath, or the embedded template.
+func (r *Renderer) loadTemplate() (*template.Template, error) {
+	if r.templatePath != "" {
+		tmpl, err := template.ParseFiles(r.templatePath)
+		if err != nil {
+			return nil, fmt.Errorf("failed to parse template %s: %w", r.templatePath, err)
+		}
+		return tmpl, nil
+	}
+
+	tmpl, err := template.ParseFS(embeddedTemplate, embeddedTemplateName)
+	if err != nil {
+		return nil, fmt.Errorf("failed to parse embedded template: %w", err)
+	}
+	return tmpl, nil
+}
+
+// resolveLayoutReferences changes the monitor roles in a layout to output names.
+func resolveLayoutReferences(layout *config.LayoutConfig, monitors *monitor.DetectedMonitors) (*ResolvedLayoutConfig, error) {
+	moveWorkspace, err := resolveRoles(layout.MoveWorkspace, monitors)
+	if err != nil {
+		return nil, err
+	}
+	workspaceToDisplay, err := resolveRoles(layout.WorkspaceToDisplay, monitors)
+	if err != nil {
+		return nil, err
+	}
+
+	return &ResolvedLayoutConfig{
 		GapsInner:          layout.GapsInner,
 		GapsOuter:          layout.GapsOuter,
-		MoveWorkspace:      make(map[string]string),
-		WorkspaceToDisplay: make(map[string]string),
-	}
+		MoveWorkspace:      moveWorkspace,
+		WorkspaceToDisplay: workspaceToDisplay,
+	}, nil
+}
 
-	// Resolve MoveWorkspace references
-	for keybind, role := range layout.MoveWorkspace {
-		monitorName := detectedMonitors.GetMonitorByRole(role)
-		if monitorName == "" {
+func resolveRoles(roles map[string]string, monitors *monitor.DetectedMonitors) (map[string]string, error) {
+	resolved := make(map[string]string, len(roles))
+	for key, role := range roles {
+		name := monitors.GetMonitorByRole(role)
+		if name == "" {
 			return nil, fmt.Errorf("unknown monitor role: %s", role)
 		}
-		resolved.MoveWorkspace[keybind] = monitorName
+		resolved[key] = name
 	}
-
-	// Resolve WorkspaceToDisplay references
-	for workspace, role := range layout.WorkspaceToDisplay {
-		monitorName := detectedMonitors.GetMonitorByRole(role)
-		if monitorName == "" {
-			return nil, fmt.Errorf("unknown monitor role: %s", role)
-		}
-		resolved.WorkspaceToDisplay[workspace] = monitorName
-	}
-
 	return resolved, nil
 }
 
-// renderTemplate loads and renders the specified template file
-func (r *Renderer) renderTemplate(templateFile string, data *TemplateData) (string, error) {
-	var tmpl *template.Template
-	var err error
-
-	// First, try to load from filesystem (for development/customization)
-	if r.templateDir != "" {
-		templatePath := filepath.Join(r.templateDir, templateFile)
-		if _, statErr := os.Stat(templatePath); statErr == nil {
-			// External template file exists, use it
-			tmpl, err = template.ParseFiles(templatePath)
-			if err != nil {
-				return "", fmt.Errorf("failed to parse template %s: %w", templatePath, err)
-			}
-		}
-	}
-
-	// If no external template found, use embedded template
-	if tmpl == nil {
-		templateContent, err := embeddedTemplates.ReadFile(templateFile)
-		if err != nil {
-			return "", fmt.Errorf("template file not found: %s (neither in filesystem nor embedded)", templateFile)
-		}
-		tmpl, err = template.New(templateFile).Parse(string(templateContent))
-		if err != nil {
-			return "", fmt.Errorf("failed to parse embedded template %s: %w", templateFile, err)
-		}
-	}
-
-	// Create a buffer to capture the rendered output
-	var output []byte
-	buf := &writeBuffer{data: &output}
-
-	// Execute the template
-	if err := tmpl.Execute(buf, data); err != nil {
-		return "", fmt.Errorf("failed to execute template: %w", err)
-	}
-
-	return string(output), nil
-}
-
-// writeBuffer is a simple buffer that implements io.Writer
-type writeBuffer struct {
-	data *[]byte
-}
-
-func (w *writeBuffer) Write(p []byte) (n int, err error) {
-	*w.data = append(*w.data, p...)
-	return len(p), nil
-}
-
-// RenderToFile renders the template and writes the output to a file
-func (r *Renderer) RenderToFile(cfg *config.Config, layoutName string, detectedMonitors *monitor.DetectedMonitors, outputPath string) error {
-	content, err := r.Render(cfg, layoutName, detectedMonitors)
-	if err != nil {
-		return err
-	}
-
-	// Ensure the output directory exists
-	if err := os.MkdirAll(filepath.Dir(outputPath), 0755); err != nil {
+// WriteFile writes content to path. It creates the parent directory if necessary.
+func WriteFile(path, content string) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
 		return fmt.Errorf("failed to create output directory: %w", err)
 	}
-
-	// Write the rendered configuration to file
-	if err := os.WriteFile(outputPath, []byte(content), 0644); err != nil {
+	if err := os.WriteFile(path, []byte(content), 0644); err != nil {
 		return fmt.Errorf("failed to write output file: %w", err)
 	}
-
 	return nil
 }
