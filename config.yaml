@@ -6,29 +6,24 @@ i3:
   mod_key: "Mod4"
   bar_font: "pango:SFNS Display 7, FontAwesome 7"
 
-# Monitor detection is enabled for all hosts
-use_detected_monitors: true
-
 # Monitor detection settings
+#   - primary_display: the RandR primary output (else the leftmost output)
+#   - left_display:    the leftmost other output, else dummy_monitors[0]
+#   - right_display:   the next other output, else dummy_monitors[1]
 monitor_detection:
   # Use native X11 RandR detection (recommended)
   use_native: true
   # X11 display to connect to (default: ":0")
   display: ":0"
 
-  # Legacy shell command detection (deprecated, but supported for compatibility)
-  # detection_command: "xrandr | awk '/ connected/' | awk '{print $1}'"
+  # Shell command detection, used when use_native is false.
+  # Print one output name on each line: the primary first, then the others from left to right.
+  # detection_command: "xrandr --listmonitors | awk 'NR>1 {split($3, g, \"+\"); print ($2 ~ /\\*/ ? 0 : 1), g[2], $NF}' | sort -k1,1n -k2,2n | awk '{print $3}'"
 
-  # Dummy monitor names to use when fewer than 3 monitors are detected
+  # Output names for left_display and right_display when those monitors are not connected
   dummy_monitors:
     - "dummy1"
     - "dummy2"
-  # Minimum number of monitors to ensure in the array (will pad with dummies)
-  min_monitors: 3
-  # Monitor assignment logic:
-  #   - primary_display: First detected monitor (index 0)
-  #   - left_display: Second detected monitor (index 1, or 'dummy1' if not available)
-  #   - right_display: Third detected monitor (index 2, or 'dummy2' if not available)
 
 # Screen layout configurations
 layouts:
@@ -68,6 +63,15 @@ layouts:
     gaps_outer: 0
     move_workspace: {}
     workspace_to_display: {}
+
+# Extra key bindings: key -> i3 command
+keybindings:
+  "XF86HomePage": "exec /usr/bin/nemo"
+  "XF86Search": "exec /usr/bin/pavucontrol"
+  "XF86Mail": "exec /usr/bin/blueberry"
+  "$mod+XF86Launch7": "exec /usr/bin/bash -c '/usr/bin/curl https://<node-red-host>/webhook/pikatea/office/lights/toggle -m 1 -u \"<user>:<password>\"'"
+  "$mod+XF86Launch6": "exec /usr/bin/bash -c '~/.config/pikatea/google-meet-ctl.sh mute'"
+  "$mod+XF86Launch5": "exec /usr/bin/bash -c '~/.config/pikatea/google-meet-ctl.sh hand'"
 
 # Application window class to workspace bindings
 application_bindings:

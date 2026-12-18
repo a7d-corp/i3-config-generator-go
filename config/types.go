@@ -1,16 +1,19 @@
 package config
 
 import (
+	"errors"
 	"fmt"
+	"sort"
+	"strings"
 
 	"github.com/a7d-corp/i3-config-generator-go/monitor"
 )
 
 type Config struct {
 	I3                  I3Config                `yaml:"i3"`
-	UseDetectedMonitors bool                    `yaml:"use_detected_monitors"`
 	MonitorDetection    MonitorConfig           `yaml:"monitor_detection"`
 	Layouts             map[string]LayoutConfig `yaml:"layouts"`
+	Keybindings         map[string]string       `yaml:"keybindings"`
 	ApplicationBindings map[string]string       `yaml:"application_bindings"`
 	StartupPrograms     []string                `yaml:"startup_programs"`
 	WindowOverrides     []string                `yaml:"window_overrides"`
@@ -23,16 +26,16 @@ type I3Config struct {
 }
 
 type MonitorConfig struct {
-	// Native X11 detection settings (preferred)
+	// UseNative selects X11 RandR detection. It has priority over DetectionCommand.
 	UseNative bool   `yaml:"use_native"`
 	Display   string `yaml:"display"`
 
-	// Legacy shell command detection (deprecated but supported)
+	// DetectionCommand prints one output name on each line: the primary first,
+	// then the others in left-to-right order.
 	DetectionCommand string `yaml:"detection_command"`
 
-	// Common settings for both approaches
+	// DummyMonitors are the names for the left and right roles when those monitors are not connected.
 	DummyMonitors []string `yaml:"dummy_monitors"`
-	MinMonitors   int      `yaml:"min_monitors"`
 }
 
 type LayoutConfig struct {
@@ -61,56 +64,37 @@ type ColorConfig struct {
 	Base0F string `yaml:"base0F"`
 }
 
-// Validate checks if the configuration is valid
+// Validate checks if the configuration is valid.
 func (c *Config) Validate() error {
 	if c.I3.ModKey == "" {
-		return fmt.Errorf("i3.mod_key is required")
+		return errors.New("i3.mod_key is required")
 	}
-
-	if c.UseDetectedMonitors {
-		// Check if either native detection is enabled or command detection is configured
-		if !c.MonitorDetection.UseNative && c.MonitorDetection.DetectionCommand == "" {
-			return fmt.Errorf("monitor detection is enabled but neither use_native nor detection_command is configured")
-		}
+	if !c.MonitorDetection.UseNative && c.MonitorDetection.DetectionCommand == "" {
+		return errors.New("monitor_detection needs use_native: true or a detection_command")
 	}
-
 	return nil
 }
 
-// GetLayout returns the layout configuration for the given name
-func (c *Config) GetLayout(layoutName string) (*LayoutConfig, error) {
-	layout, exists := c.Layouts[layoutName]
-	if !exists {
-		return nil, fmt.Errorf("layout '%s' not found", layoutName)
+// GetLayout returns the layout with the given name.
+func (c *Config) GetLayout(name string) (*LayoutConfig, error) {
+	layout, ok := c.Layouts[name]
+	if !ok {
+		names := make([]string, 0, len(c.Layouts))
+		for n := range c.Layouts {
+			names = append(names, n)
+		}
+		sort.Strings(names)
+		return nil, fmt.Errorf("layout %q not found in config (available: %s)", name, strings.Join(names, ", "))
 	}
 	return &layout, nil
 }
 
-// CreateDetector creates an appropriate monitor detector based on configuration
-func (c *Config) CreateDetector() (monitor.MonitorDetector, error) {
-	if !c.UseDetectedMonitors {
-		return nil, fmt.Errorf("monitor detection is disabled")
+// CreateDetector returns the monitor detector that the configuration selects.
+// Call it only on a configuration that passed Validate.
+func (c *Config) CreateDetector() monitor.MonitorDetector {
+	md := c.MonitorDetection
+	if md.UseNative {
+		return monitor.NewNativeDetector(md.Display, md.DummyMonitors)
 	}
-
-	// Prefer native detection
-	if c.MonitorDetection.UseNative {
-		return monitor.NewNativeDetector(
-			c.MonitorDetection.Display,
-			c.MonitorDetection.DummyMonitors,
-			c.MonitorDetection.MinMonitors,
-		), nil
-	}
-
-	// Fall back to shell command detection if configured
-	if c.MonitorDetection.DetectionCommand != "" {
-		// Convert to the old MonitorConfig format for backward compatibility
-		oldConfig := monitor.MonitorConfig{
-			DetectionCommand: c.MonitorDetection.DetectionCommand,
-			DummyMonitors:    c.MonitorDetection.DummyMonitors,
-			MinMonitors:      c.MonitorDetection.MinMonitors,
-		}
-		return monitor.NewDetector(oldConfig), nil
-	}
-
-	return nil, fmt.Errorf("no valid monitor detection method configured")
+	return monitor.NewShellDetector(md.DetectionCommand, md.DummyMonitors)
 }

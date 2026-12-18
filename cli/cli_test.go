@@ -57,6 +57,33 @@ func TestCLI_Parse_CustomValues(t *testing.T) {
 	if args.LayoutName != "one_mon" {
 		t.Errorf("Expected layout one_mon, got %s", args.LayoutName)
 	}
+
+	if args.TemplatePath != "" {
+		t.Errorf("Expected empty TemplatePath, got %s", args.TemplatePath)
+	}
+}
+
+func TestCLI_Parse_CustomLayoutName(t *testing.T) {
+	// The config file defines the layouts, so the CLI accepts any name.
+	args, err := NewCLI().Parse([]string{"i3-config-generator", "--layout", "three_mon"})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if args.LayoutName != "three_mon" {
+		t.Errorf("Expected layout three_mon, got %s", args.LayoutName)
+	}
+}
+
+func TestCLI_Parse_TemplateFlag(t *testing.T) {
+	for _, flag := range []string{"--template", "-t"} {
+		args, err := NewCLI().Parse([]string{"i3-config-generator", flag, "/tmp/i3.tmpl"})
+		if err != nil {
+			t.Fatalf("%s: unexpected error: %v", flag, err)
+		}
+		if args.TemplatePath != "/tmp/i3.tmpl" {
+			t.Errorf("%s: Expected TemplatePath /tmp/i3.tmpl, got %s", flag, args.TemplatePath)
+		}
+	}
 }
 
 func TestCLI_Parse_ShortFlags(t *testing.T) {
@@ -84,24 +111,6 @@ func TestCLI_Parse_ShortFlags(t *testing.T) {
 
 	if args.LayoutName != "no_mon" {
 		t.Errorf("Expected layout no_mon, got %s", args.LayoutName)
-	}
-}
-
-func TestCLI_Parse_InvalidLayout(t *testing.T) {
-	cli := NewCLI()
-
-	testArgs := []string{
-		"i3-config-generator",
-		"--layout", "invalid_layout",
-	}
-
-	_, err := cli.Parse(testArgs)
-	if err == nil {
-		t.Error("Expected error for invalid layout")
-	}
-
-	if !strings.Contains(err.Error(), "invalid layout name") {
-		t.Errorf("Expected error about invalid layout, got: %v", err)
 	}
 }
 
@@ -146,6 +155,22 @@ func TestExpandPath(t *testing.T) {
 			},
 			wantErr: false,
 		},
+		{
+			name:  "home directory only",
+			input: "~",
+			expected: func() string {
+				home, _ := os.UserHomeDir()
+				return home
+			},
+		},
+		{
+			name:  "tilde without slash is a literal name",
+			input: "~foo/bar",
+			expected: func() string {
+				cwd, _ := os.Getwd()
+				return filepath.Join(cwd, "~foo/bar")
+			},
+		},
 	}
 
 	for _, tt := range tests {
@@ -162,29 +187,6 @@ func TestExpandPath(t *testing.T) {
 				if result != expected {
 					t.Errorf("expandPath() = %v, want %v", result, expected)
 				}
-			}
-		})
-	}
-}
-
-func TestIsValidLayout(t *testing.T) {
-	tests := []struct {
-		layout string
-		valid  bool
-	}{
-		{"two_mon", true},
-		{"one_mon", true},
-		{"no_mon", true},
-		{"invalid", false},
-		{"", false},
-		{"THREE_MON", false},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.layout, func(t *testing.T) {
-			result := isValidLayout(tt.layout)
-			if result != tt.valid {
-				t.Errorf("isValidLayout(%s) = %v, want %v", tt.layout, result, tt.valid)
 			}
 		})
 	}

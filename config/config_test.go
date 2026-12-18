@@ -3,149 +3,103 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+
+	"github.com/a7d-corp/i3-config-generator-go/monitor"
 )
 
+func writeFile(t *testing.T, path, content string) {
+	t.Helper()
+	if err := os.WriteFile(path, []byte(content), 0644); err != nil {
+		t.Fatalf("failed to write %s: %v", path, err)
+	}
+}
+
 func TestLoader_findConfigFile(t *testing.T) {
-	// Create a temporary directory for testing
-	tempDir, err := os.MkdirTemp("", "config_test")
-	if err != nil {
-		t.Fatalf("Failed to create temp dir: %v", err)
-	}
-	defer os.RemoveAll(tempDir)
+	dir := t.TempDir()
+	loader := NewLoader(dir)
 
-	loader := NewLoader(tempDir)
-
-	// Test: No config file exists
-	_, err = loader.findConfigFile()
-	if err == nil {
-		t.Error("Expected error when no config file exists")
+	if _, err := loader.findConfigFile(); err == nil {
+		t.Error("expected error when no config file exists")
 	}
 
-	// Test: Create .yml file
-	ymlPath := filepath.Join(tempDir, ConfigFileYML)
-	if err := os.WriteFile(ymlPath, []byte("test"), 0644); err != nil {
-		t.Fatalf("Failed to create yml file: %v", err)
+	ymlPath := filepath.Join(dir, ConfigFileYML)
+	writeFile(t, ymlPath, "test")
+	if got, err := loader.findConfigFile(); err != nil || got != ymlPath {
+		t.Errorf("got %q, %v; want %q", got, err, ymlPath)
 	}
 
-	foundPath, err := loader.findConfigFile()
-	if err != nil {
-		t.Errorf("Unexpected error: %v", err)
-	}
-	// Should find .yml file if only .yml exists
-	expectedPath := ymlPath
-	if foundPath != expectedPath {
-		t.Errorf("Expected %s, got %s", expectedPath, foundPath)
-	}
-
-	// Test: Create .yaml file (should be preferred over .yml)
-	yamlPath := filepath.Join(tempDir, ConfigFileYAML)
-	if err := os.WriteFile(yamlPath, []byte("test"), 0644); err != nil {
-		t.Fatalf("Failed to create yaml file: %v", err)
-	}
-
-	foundPath, err = loader.findConfigFile()
-	if err != nil {
-		t.Errorf("Unexpected error: %v", err)
-	}
-	// Should prefer .yaml over .yml
-	expectedPath = yamlPath
-	if foundPath != expectedPath {
-		t.Errorf("Expected %s, got %s", expectedPath, foundPath)
+	yamlPath := filepath.Join(dir, ConfigFileYAML)
+	writeFile(t, yamlPath, "test")
+	if got, err := loader.findConfigFile(); err != nil || got != yamlPath {
+		t.Errorf(".yaml must have priority over .yml: got %q, %v", got, err)
 	}
 }
 
 func TestLoader_LoadFromFile(t *testing.T) {
-	// Create a temporary directory for testing
-	tempDir, err := os.MkdirTemp("", "config_test")
-	if err != nil {
-		t.Fatalf("Failed to create temp dir: %v", err)
-	}
-	defer os.RemoveAll(tempDir)
+	dir := t.TempDir()
+	loader := NewLoader(dir)
 
-	loader := NewLoader(tempDir)
-
-	// Test: Valid config file
 	validConfig := `
 i3:
   mod_key: "Mod4"
-  bar_font: "pango:SFNS Display 7, FontAwesome 7"
-
-use_detected_monitors: true
 
 monitor_detection:
-  use_native: false
-  detection_command: "xrandr | awk '/ connected/' | awk '{print $1}'"
-  dummy_monitors:
-    - "dummy1"
-    - "dummy2"
-  min_monitors: 3
+  detection_command: "echo eDP-1"
+  dummy_monitors: ["dummy1", "dummy2"]
 
 layouts:
   two_mon:
     gaps_inner: 20
-    gaps_outer: 0
     move_workspace:
       "Ctrl+Shift+1": "left_display"
     workspace_to_display:
       "1": "left_display"
 
+keybindings:
+  "XF86Search": "exec /usr/bin/pavucontrol"
+
 application_bindings:
   "[class=\"^Firefox$\"]": "1"
 
-startup_programs:
-  - "/usr/bin/numlockx on"
-
-window_overrides:
-  - "[class=\"^[Vv]irtual[Bb]ox*$\"] floating enable"
-
 colors:
   base00: "#1B2B34"
-  base01: "#343D46"
 `
+	path := filepath.Join(dir, "config.yaml")
+	writeFile(t, path, validConfig)
 
-	configPath := filepath.Join(tempDir, "config.yaml")
-	if err := os.WriteFile(configPath, []byte(validConfig), 0644); err != nil {
-		t.Fatalf("Failed to write config file: %v", err)
-	}
-
-	config, err := loader.LoadFromFile(configPath)
+	cfg, err := loader.LoadFromFile(path)
 	if err != nil {
-		t.Fatalf("Failed to load config: %v", err)
+		t.Fatalf("failed to load config: %v", err)
+	}
+	if cfg.I3.ModKey != "Mod4" {
+		t.Errorf("got ModKey %q, want Mod4", cfg.I3.ModKey)
+	}
+	if cfg.Layouts["two_mon"].GapsInner != 20 {
+		t.Errorf("got GapsInner %d, want 20", cfg.Layouts["two_mon"].GapsInner)
+	}
+	if got := cfg.Keybindings["XF86Search"]; got != "exec /usr/bin/pavucontrol" {
+		t.Errorf("got keybinding %q", got)
 	}
 
-	// Verify basic config values
-	if config.I3.ModKey != "Mod4" {
-		t.Errorf("Expected ModKey 'Mod4', got '%s'", config.I3.ModKey)
+	invalidPath := filepath.Join(dir, "invalid.yaml")
+	writeFile(t, invalidPath, "invalid: yaml: [")
+	if _, err := loader.LoadFromFile(invalidPath); err == nil {
+		t.Error("expected error for invalid YAML")
 	}
+}
 
-	if !config.UseDetectedMonitors {
-		t.Error("Expected UseDetectedMonitors to be true")
+func TestLoader_Load(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, ConfigFileYAML), "i3:\n  mod_key: Mod4\nmonitor_detection:\n  use_native: true\n")
+
+	cfg, err := NewLoader(dir).Load()
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
 	}
-
-	if config.MonitorDetection.MinMonitors != 3 {
-		t.Errorf("Expected MinMonitors 3, got %d", config.MonitorDetection.MinMonitors)
-	}
-
-	// Test layout configuration
-	layout, exists := config.Layouts["two_mon"]
-	if !exists {
-		t.Error("Expected 'two_mon' layout to exist")
-	}
-
-	if layout.GapsInner != 20 {
-		t.Errorf("Expected GapsInner 20, got %d", layout.GapsInner)
-	}
-
-	// Test: Invalid YAML
-	invalidPath := filepath.Join(tempDir, "invalid.yaml")
-	if err := os.WriteFile(invalidPath, []byte("invalid: yaml: ["), 0644); err != nil {
-		t.Fatalf("Failed to write invalid config file: %v", err)
-	}
-
-	_, err = loader.LoadFromFile(invalidPath)
-	if err == nil {
-		t.Error("Expected error when loading invalid YAML")
+	if cfg.I3.ModKey != "Mod4" {
+		t.Errorf("got ModKey %q, want Mod4", cfg.I3.ModKey)
 	}
 }
 
@@ -156,82 +110,63 @@ func TestConfig_Validate(t *testing.T) {
 		wantErr bool
 	}{
 		{
-			name: "valid config with native detection",
-			config: Config{
-				I3:                  I3Config{ModKey: "Mod4"},
-				UseDetectedMonitors: true,
-				MonitorDetection: MonitorConfig{
-					UseNative: true,
-					Display:   ":0",
-				},
-			},
-			wantErr: false,
+			name:   "native detection",
+			config: Config{I3: I3Config{ModKey: "Mod4"}, MonitorDetection: MonitorConfig{UseNative: true}},
 		},
 		{
-			name: "valid config with shell command detection",
-			config: Config{
-				I3:                  I3Config{ModKey: "Mod4"},
-				UseDetectedMonitors: true,
-				MonitorDetection: MonitorConfig{
-					UseNative:        false,
-					DetectionCommand: "xrandr | awk '/ connected/' | awk '{print $1}'",
-				},
-			},
-			wantErr: false,
+			name:   "shell detection",
+			config: Config{I3: I3Config{ModKey: "Mod4"}, MonitorDetection: MonitorConfig{DetectionCommand: "echo eDP-1"}},
 		},
 		{
-			name: "missing mod key",
-			config: Config{
-				I3: I3Config{ModKey: ""},
-			},
+			name:    "missing mod key",
+			config:  Config{MonitorDetection: MonitorConfig{UseNative: true}},
 			wantErr: true,
 		},
 		{
-			name: "monitor detection enabled but no detection method",
-			config: Config{
-				I3:                  I3Config{ModKey: "Mod4"},
-				UseDetectedMonitors: true,
-				MonitorDetection: MonitorConfig{
-					UseNative:        false,
-					DetectionCommand: "",
-				},
-			},
+			name:    "no detection method",
+			config:  Config{I3: I3Config{ModKey: "Mod4"}},
 			wantErr: true,
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := tt.config.Validate()
-			if (err != nil) != tt.wantErr {
-				t.Errorf("Config.Validate() error = %v, wantErr %v", err, tt.wantErr)
+			if err := tt.config.Validate(); (err != nil) != tt.wantErr {
+				t.Errorf("Validate() error = %v, wantErr %v", err, tt.wantErr)
 			}
 		})
 	}
 }
 
 func TestConfig_GetLayout(t *testing.T) {
-	config := Config{
-		Layouts: map[string]LayoutConfig{
-			"two_mon": {
-				GapsInner: 20,
-				GapsOuter: 0,
-			},
-		},
+	cfg := Config{Layouts: map[string]LayoutConfig{
+		"two_mon":   {GapsInner: 20},
+		"one_mon":   {},
+		"three_mon": {},
+	}}
+
+	layout, err := cfg.GetLayout("two_mon")
+	if err != nil || layout.GapsInner != 20 {
+		t.Errorf("got %+v, %v", layout, err)
 	}
 
-	// Test: Existing layout
-	layout, err := config.GetLayout("two_mon")
-	if err != nil {
-		t.Errorf("Unexpected error: %v", err)
-	}
-	if layout.GapsInner != 20 {
-		t.Errorf("Expected GapsInner 20, got %d", layout.GapsInner)
-	}
-
-	// Test: Non-existing layout
-	_, err = config.GetLayout("nonexistent")
+	_, err = cfg.GetLayout("nonexistent")
 	if err == nil {
-		t.Error("Expected error for non-existing layout")
+		t.Fatal("expected error for unknown layout")
+	}
+	if !strings.Contains(err.Error(), "one_mon, three_mon, two_mon") {
+		t.Errorf("error must list the available layouts, got: %v", err)
+	}
+}
+
+func TestConfig_CreateDetector(t *testing.T) {
+	native := Config{MonitorDetection: MonitorConfig{UseNative: true, DetectionCommand: "echo x"}}
+	if _, ok := native.CreateDetector().(*monitor.NativeDetector); !ok {
+		t.Error("use_native must have priority over detection_command")
+	}
+
+	shell := Config{MonitorDetection: MonitorConfig{DetectionCommand: "echo x"}}
+	if _, ok := shell.CreateDetector().(*monitor.ShellDetector); !ok {
+		t.Error("expected a ShellDetector")
 	}
 }
