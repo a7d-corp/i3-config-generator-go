@@ -1,0 +1,20 @@
+# Maintainer: Simon Weald <simon[at]simonweald[dot]com>
+
+pkgname=i3-config-generator-bin
+_srcname=i3-config-generator
+pkgdesc="Tool to generate i3 config file from a template"
+pkgver=${PKG_VER}
+pkgrel=1
+provides=('i3-config-generator')
+arch=('x86_64')
+url="https://github.com/a7d-corp/i3-config-generator-go"
+license=('Apache-2.0')
+source=("${_srcname}-v${pkgver}.tar.gz::${url}/releases/download/v${pkgver}/${_srcname}-v${pkgver}-linux-amd64.tar.gz")
+sha256sums=('${BUILD_ARTIFACT_SHA256}')
+options=('!debug')
+
+package() {
+    cd ${srcdir}
+    tar -xzf ${_srcname}-v${pkgver}.tar.gz
+    install -Dm755 "${srcdir}/${_srcname}" "${pkgdir}/usr/bin/${_srcname}"
+}

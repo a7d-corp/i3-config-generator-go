@@ -8,10 +8,10 @@ import (
 	"strings"
 )
 
-const (
-	Version           = "1.0.0"
-	DefaultLayoutName = "two_mon"
-)
+// Version is set at build time with -ldflags "-X .../cli.Version=<version>".
+var Version = "dev"
+
+const DefaultLayoutName = "two_mon"
 
 // Args represents the parsed command-line arguments
 type Args struct {
