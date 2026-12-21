@@ -9,19 +9,24 @@ on:
         description: Tag to build from
         required: true
         type: string
+      debug_enabled:
+        type: boolean
+        description: 'Run an upterm debugging shell'
+        required: false
+        default: 'false'
 
 permissions:
   contents: read
 
 jobs:
   arch-package-and-push:
-    #uses: a7d-corp/github-workflows/.github/workflows/update-arch-package-repo-with-build-artifact.yaml@e9118a337f57bd2a28993a80fcdfe63c3b5c8b78
-    uses: a7d-corp/github-workflows/.github/workflows/update-arch-package-repo-with-build-artifact-with-ssh.yaml@3fc44a3f59d2a18d8359a2407634a24381b911e8
+    uses: a7d-corp/github-workflows/.github/workflows/update-arch-package-repo-with-build-artifact.yaml@4775b1166a09c7df174a53bc3ebac170c8d8f9c8
     with:
       BUILD_ARTIFACT_PATTERN: ${{ vars.BUILD_ARTIFACT_PATTERN }}
       PKGBUILD_TEMPLATE: "dist/linux/arch/PKGBUILD.template"
       TS_TAG: ${{ vars.TS_TAG }}
       RELEASE_TAG: ${{ vars.RELEASE_TAG || inputs.tag || github.event.release.tag_name }}
+      DEBUG_ENABLED: ${{ inputs.debug_enabled }}
     secrets:
       SSH_HOST: ${{ secrets.SSH_HOST }}
       SSH_HOST_KNOWN_HOSTS: ${{ secrets.SSH_HOST_KNOWN_HOSTS }}
