@@ -26,7 +26,7 @@ jobs:
       PKGBUILD_TEMPLATE: "dist/linux/arch/PKGBUILD.template"
       TS_TAG: ${{ vars.TS_TAG }}
       RELEASE_TAG: ${{ vars.RELEASE_TAG || inputs.tag || github.event.release.tag_name }}
-      DEBUG_ENABLED: ${{ inputs.debug_enabled }}
+      DEBUG_ENABLED: ${{ inputs.debug_enabled == true }}
     secrets:
       SSH_HOST: ${{ secrets.SSH_HOST }}
       SSH_HOST_KNOWN_HOSTS: ${{ secrets.SSH_HOST_KNOWN_HOSTS }}
