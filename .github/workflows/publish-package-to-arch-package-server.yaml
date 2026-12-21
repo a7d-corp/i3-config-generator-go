@@ -13,14 +13,14 @@ on:
         type: boolean
         description: 'Run an upterm debugging shell'
         required: false
-        default: 'false'
+        default: false
 
 permissions:
   contents: read
 
 jobs:
   arch-package-and-push:
-    uses: a7d-corp/github-workflows/.github/workflows/update-arch-package-repo-with-build-artifact.yaml@4775b1166a09c7df174a53bc3ebac170c8d8f9c8
+    uses: a7d-corp/github-workflows/.github/workflows/update-arch-package-repo-with-build-artifact.yaml@4acf6bcfc78bf8d787f4b30424f5b105a43592da
     with:
       BUILD_ARTIFACT_PATTERN: ${{ vars.BUILD_ARTIFACT_PATTERN }}
       PKGBUILD_TEMPLATE: "dist/linux/arch/PKGBUILD.template"
