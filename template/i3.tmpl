@@ -45,30 +45,6 @@ client.focused_inactive $base02 $base02 $base03 $base01
 client.unfocused        $base01 $base01 $base03 $base01
 client.urgent           $base02 $base08 $base07 $base08
 
-# -- set custom keybindings -- #
-
-# volume softkeys
-bindsym XF86AudioLowerVolume exec /usr/bin/pamixer -d 5
-bindsym XF86AudioRaiseVolume exec /usr/bin/pamixer -i 5
-bindsym XF86AudioMute exec /usr/bin/pamixer --toggle-mute
-bindsym XF86AudioPlay exec "/usr/bin/playerctl -p 'spotify,firefox' play-pause"
-# laptop hotkeys
-bindsym XF86AudioNext exec "/usr/bin/playerctl -p 'spotify,firefox' next"
-bindsym XF86AudioPrev exec "/usr/bin/playerctl -p 'spotify,firefox' previous"
-# ergonomic 4000 skip keys
-bindsym XF86Forward exec "/usr/bin/playerctl -p 'spotify,firefox' next"
-bindsym XF86Back exec "/usr/bin/playerctl -p 'spotify,firefox' previous"
-
-# backlight softkeys
-bindsym XF86MonBrightnessDown exec /usr/bin/brillo -u 200000 -U 10
-bindsym XF86MonBrightnessUp exec /usr/bin/brillo -u 200000 -A 10
-bindsym shift+XF86MonBrightnessDown exec /usr/bin/brillo -u 200000 -U 25
-bindsym shift+XF86MonBrightnessUp exec /usr/bin/brillo -u 200000 -A 25
-
-bindsym $mod+Shift+s exec --no-startup-id ~/.local/bin/floating-resize.sh
-
-bindsym Ctrl+Shift+a exec --no-startup-id ~/.local/bin/todoist-add-task.sh
-
 # -- functions -- #
 
 # set locker
@@ -228,48 +204,47 @@ bindsym $mod+Shift+7 move container to workspace 7
 bindsym $mod+Shift+8 move container to workspace 8
 bindsym $mod+Shift+9 move container to workspace 9
 bindsym $mod+Shift+0 move container to workspace 10
+{{- if .Layout.MoveWorkspace}}
 
-{{if .Layout.MoveWorkspace}}
 # move workspace to display
-{{range $key, $value := .Layout.MoveWorkspace}}
+{{- range $key, $value := .Layout.MoveWorkspace}}
 bindsym {{$key}} move workspace to output {{$value}}
-{{end}}
-{{end}}
+{{- end}}
+{{- end}}
+{{- if .Layout.WorkspaceToDisplay}}
 
-{{if .Layout.WorkspaceToDisplay}}
 # assign workspaces to displays
-{{range $key, $value := .Layout.WorkspaceToDisplay}}
+{{- range $key, $value := .Layout.WorkspaceToDisplay}}
 workspace {{$key}} output {{$value}}
-{{end}}
-{{end}}
+{{- end}}
+{{- end}}
 
 # -- per-application config -- #
 
 # bind programs to workspaces
-{{range $key, $value := .ApplicationBindings}}
+{{- range $key, $value := .ApplicationBindings}}
 assign {{$key}} {{$value}}
-{{end}}
+{{- end}}
 
 # -- miscellaneous config -- #
 
 # start misc stuff
 exec --no-startup-id xrandr --output {{.DetectedMonitors.Primary}} --primary
-{{range .StartupPrograms}}
+{{- range .StartupPrograms}}
 exec --no-startup-id {{.}}
-{{end}}
+{{- end}}
 
 # -- hotkey config -- #
-
 {{range $key, $value := .Keybindings}}
 bindsym {{$key}} {{$value}}
-{{end}}
+{{- end}}
 
 # -- specific application config -- #
 
 # always floating
-{{range .WindowOverrides}}
+{{- range .WindowOverrides}}
 for_window {{.}}
-{{end}}
+{{- end}}
 
 # -- gaps-specific config -- #
 
