@@ -106,6 +106,42 @@ func TestRender_EmbeddedTemplate(t *testing.T) {
 	)
 }
 
+func TestRender_TemplatedItemsHaveNoBlankLines(t *testing.T) {
+	out, err := NewRenderer("").Render(testConfig(), "two_mon", testMonitors)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	assertContains(t, out,
+		"workspace 10\n\n# move workspace to display\nbindsym Ctrl+Shift+1 move workspace to output HDMI-1\n\n# assign workspaces to displays\n",
+		"# assign workspaces to displays\nworkspace 1 output HDMI-1\nworkspace 4 output eDP-1\nworkspace 5 output DP-1\n\n# -- per-application config -- #",
+		"# bind programs to workspaces\nassign [class=\"^Firefox$\"] 1\n\n# -- miscellaneous config -- #",
+		"--primary\nexec --no-startup-id /usr/bin/numlockx on\n\n# -- hotkey config -- #",
+		"# -- hotkey config -- #\n\nbindsym XF86Search exec /usr/bin/pavucontrol\n\n# -- specific application config -- #",
+		"# always floating\nfor_window [window_role=\"pop-up\"] floating enable\n\n# -- gaps-specific config -- #",
+	)
+}
+
+func TestRender_EmptyLayoutHasNoBlankLines(t *testing.T) {
+	out, err := NewRenderer("").Render(testConfig(), "no_mon", testMonitors)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	assertContains(t, out, "workspace 10\n\n# -- per-application config -- #")
+}
+
+func TestEmbeddedTemplate_HasNoHardcodedKeybindings(t *testing.T) {
+	tmpl, err := embeddedTemplate.ReadFile(embeddedTemplateName)
+	if err != nil {
+		t.Fatalf("failed to read embedded template: %v", err)
+	}
+	for _, s := range []string{"# -- set custom keybindings -- #", "pamixer", "brillo", "playerctl", "floating-resize.sh", "todoist"} {
+		if strings.Contains(string(tmpl), s) {
+			t.Errorf("embedded template must not contain %q; put custom bindings in the keybindings config", s)
+		}
+	}
+}
+
 func TestEmbeddedTemplate_HasNoCredentials(t *testing.T) {
 	tmpl, err := embeddedTemplate.ReadFile(embeddedTemplateName)
 	if err != nil {
