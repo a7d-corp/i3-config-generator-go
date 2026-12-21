@@ -15,7 +15,8 @@ permissions:
 
 jobs:
   arch-package-and-push:
-    uses: a7d-corp/github-workflows/.github/workflows/update-arch-package-repo-with-build-artifact.yaml@e9118a337f57bd2a28993a80fcdfe63c3b5c8b78
+    #uses: a7d-corp/github-workflows/.github/workflows/update-arch-package-repo-with-build-artifact.yaml@e9118a337f57bd2a28993a80fcdfe63c3b5c8b78
+    uses: a7d-corp/github-workflows/.github/workflows/update-arch-package-repo-with-build-artifact-with-ssh.yaml@48f9fe8041f4920d5f710b4a28381be3f8c813f9
     with:
       BUILD_ARTIFACT_PATTERN: ${{ vars.BUILD_ARTIFACT_PATTERN }}
       PKGBUILD_TEMPLATE: "dist/linux/arch/PKGBUILD.template"
